@@ -1,0 +1,85 @@
+name: ci
+on:
+  push:
+    branches: [main]
+    tags: ['v*.*.*']
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: app/go.mod
+          cache: false
+      - run: sh scripts/check-app.sh
+      - run: sh scripts/check-chart.sh
+
+  # Third-party actions run only here, where the token cannot write to the repository.
+  image:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Tag must be on main
+        run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+      - name: Version and image name
+        run: |
+          echo "VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+          echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: app
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ env.IMAGE }}:${{ env.VERSION }}
+          build-args: VERSION=${{ env.VERSION }}
+
+  deploy:
+    needs: image
+    runs-on: ubuntu-latest
+    concurrency: release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Publish chart to the deploy branch
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          export VERSION=${GITHUB_REF_NAME#v} IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}
+          out=$(mktemp -d)
+          if git rev-parse -q --verify origin/deploy; then
+            git worktree add -B deploy "$out" origin/deploy
+          else
+            git worktree add --orphan -b deploy "$out"
+          fi
+          rm -rf "$out/deploy"
+          cp -R deploy "$out/deploy"
+          yq -i '.image.repository = strenv(IMAGE) | .image.tag = strenv(VERSION)' "$out/deploy/values.yaml"
+          cd "$out"
+          git config user.name github-actions
+          git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          git add deploy
+          git commit -m "release $VERSION"
+          git push "https://x-access-token:$TOKEN@github.com/$GITHUB_REPOSITORY" deploy
