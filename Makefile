@@ -1,3 +1,5 @@
+.PHONY: up cluster argocd app local verify-rollback down
+
 CLUSTER ?= rollback-lab
 TAG ?= 0.1.0
 FAULT ?= 0
