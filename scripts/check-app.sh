@@ -1,0 +1,6 @@
+set -e
+cd app
+export GOFLAGS=-mod=mod GOTOOLCHAIN=local
+go vet ./...
+go test ./...
+test -f Dockerfile
