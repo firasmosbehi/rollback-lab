@@ -1,0 +1,23 @@
+apiVersion: argoproj.io/v1alpha1
+kind: AnalysisTemplate
+metadata:
+  name: error-ratio
+spec:
+  args:
+    - name: canary-hash
+  metrics:
+    - name: error-ratio
+      # Wait for scrapes to fill the rate window before the first measurement.
+      initialDelay: 45s
+      interval: 15s
+      count: 4
+      failureLimit: 1
+      # No traffic means no result or NaN, and both fail.
+      successCondition: len(result) > 0 && !isNaN(result[0]) && result[0] <= {{ .Values.analysis.maxErrorRatio }}
+      provider:
+        prometheus:
+          address: http://prometheus.monitoring.svc:9090
+          query: |
+            (sum(rate(http_requests_total{path="/",code="500",rollouts_pod_template_hash="{{ "{{args.canary-hash}}" }}"}[30s])) or vector(0))
+            /
+            sum(rate(http_requests_total{path="/",rollouts_pod_template_hash="{{ "{{args.canary-hash}}" }}"}[30s]))

@@ -1,0 +1,21 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: loadgen
+spec:
+  selector:
+    matchLabels: {app: loadgen}
+  template:
+    metadata:
+      labels: {app: loadgen}
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+      containers:
+        - name: curl
+          image: curlimages/curl:8.10.1
+          # One curl per request, so each gets a new connection and can reach the canary.
+          command: [sh, -c, "while true; do curl -s -m 2 -o /dev/null http://app/; sleep 0.05; done"]
+          resources:
+            requests: {cpu: 20m, memory: 16Mi}
