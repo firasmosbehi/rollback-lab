@@ -1,0 +1,4 @@
+apiVersion: v2
+name: rollback-lab
+description: Canary delivery that aborts itself when error ratio rises
+version: 0.1.0
