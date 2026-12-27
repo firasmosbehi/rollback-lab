@@ -2,7 +2,7 @@ image:
   repository: ghcr.io/firasmosbehi/rollback-lab
   tag: "0.1.0"
 # Share of requests that fail. Set to 0.5 to release a broken version on purpose.
-faultRate: 0.5
+faultRate: 0
 replicas: 5
 analysis:
   maxErrorRatio: 0.05
